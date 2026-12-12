@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>eFootball coach</title>
+<meta name="claude:search" content="A mobile-first eFootball companion app with four tabs: a tactics coach that suggests counter formations and team playstyles against an opponent, a squad builder on a drawn pitch with progression point tips, a match tracker with win rate and loss patterns, and a skills and controls trainer with drills. It has a floodlit pitch-green look with chalk-white lines and a lime accent, and an AI coach that can read a lineup screenshot. Similar to a football manager notebook or a FIFA/FC tactics helper.">
+<style>
+:root{color-scheme:light dark;--bg:#f2f6ef;--card:#fff;--ink:#0b1d12;--mute:#4f6656;--line:#d5e2d6;--pitch:#0f5a32;--pitch2:#0c4d2b;--acc:#d7ff3a;--acc-ink:#102000;--red:#e5484d;--win:#1f9d55;--draw:#c9a227}
+@media(prefers-color-scheme:dark){:root{--bg:#07140d;--card:#0f2418;--ink:#e9f3ea;--mute:#9db5a3;--line:#1f3a29}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Roboto,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{background:var(--pitch);color:#fff;background-image:repeating-linear-gradient(90deg,var(--pitch) 0 60px,var(--pitch2) 60px 120px)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:14px 0;flex-wrap:wrap}
+header h1{font-size:clamp(32px,6vw,48px);font-weight:800}
+header h1 span{color:var(--acc)}
+.sub{color:#cfe7d6;font-size:14px;margin:0}
+nav{display:flex;gap:4px;overflow-x:auto;padding-top:12px}
+nav a{flex:none;color:#e6f4ea;text-decoration:none;font:600 18px "Barlow Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;padding:10px 16px;border-radius:10px 10px 0 0;min-height:44px}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+</style>
+<header>
+  <div class="wrap">
+    <div><h1>eFootball <span>coach</span></h1><p class="sub">Tactics, squad, results and skills — works offline</p></div>
+  </div>
+  <div class="wrap"><nav id="nav">
+    <a href="#coach">Tactics coach</a><a href="#squad">Squad builder</a><a href="#tracker">Match tracker</a><a href="#skills">Skills trainer</a>
+  </nav></div>
+</header>
+
+<style>
+main{padding:20px 0 48px}
+section[data-v]{display:none}
+section[data-v].on{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h2{font-size:30px;margin-bottom:6px}
+.card h3{font-size:22px;margin:14px 0 6px}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px 0 4px}
+select,input,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+textarea{min-height:90px;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.btn{min-height:44px;padding:8px 16px;border-radius:10px;border:0;background:var(--acc);color:var(--acc-ink);font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);border-radius:999px;padding:8px 14px;background:transparent;min-height:44px}
+.chip[aria-pressed=true]{background:var(--pitch);color:#fff;border-color:var(--pitch)}
+.pitch{display:block;width:100%;aspect-ratio:68/100;max-height:72vh;background:var(--pitch);border-radius:14px}
+.plan li{margin-bottom:6px}
+.tag{display:inline-block;background:var(--acc);color:var(--acc-ink);border-radius:6px;padding:0 8px;font-weight:600}
+.note{font-size:13px;color:var(--mute)}
+</style>
+<main class="wrap">
+
+<section data-v="coach">
+  <div class="grid">
+    <div>
+      <svg id="cPitch" class="pitch" viewBox="0 0 68 100" role="img" aria-label="Recommended formation on a pitch"></svg>
+      <p class="note" id="cCap"></p>
+    </div>
+    <div class="card">
+      <h2>Beat your next opponent</h2>
+      <p class="note" style="margin:0">Pick what you see on the opponent's lineup screen before kick-off.</p>
+      <div class="row">
+        <div><label for="oForm">Their formation</label><select id="oForm"></select></div>
+        <div><label for="oStyle">Their team playstyle</label><select id="oStyle"></select></div>
+      </div>
+      <label>How you like to play</label>
+      <div class="chips" id="myPref"></div>
+      <div id="plan" class="plan"></div>
+    </div>
+  </div>
+
+</section>
+
+<style>
+.slot{cursor:pointer}
+.edit{display:none}.edit.on{display:block}
+.pp{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.pp div{border-left:4px solid var(--acc);padding:4px 10px;background:var(--bg);border-radius:0 8px 8px 0}
+.pp b{font-family:"Barlow Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;font-size:19px}
+</style>
+<section data-v="squad">
+  <div class="grid">
+    <div>
+      <svg id="sPitch" class="pitch" viewBox="0 0 68 100" role="img" aria-label="Your squad on a pitch. Tap a player to edit."></svg>
+      <p class="note">Tap any shirt to set the player. Team rating: <b id="sAvg">–</b></p>
+    </div>
+    <div class="card">
+      <h2>Your starting XI</h2>
+      <div class="row">
+        <div><label for="sForm">Formation</label><select id="sForm"></select></div>
+        <div><label for="sStyle">Team playstyle</label><select id="sStyle"></select></div>
+      </div>
+      <div class="edit" id="sEdit">
+        <h3 id="sEditT">Edit player</h3>
+        <div class="row">
+          <div style="flex:2 1 160px"><label for="pName">Name</label><input id="pName" maxlength="24"></div>
+          <div><label for="pRat">Overall</label><input id="pRat" type="number" min="40" max="110" inputmode="numeric"></div>
+        </div>
+        <label for="pPs">Player playstyle</label><select id="pPs"></select>
+        <div class="row" style="margin-top:10px"><button class="btn" id="pSave">Save player</button><button class="btn ghost" id="pClose">Close</button></div>
+      </div>
+      <h3>Progression points — where to spend</h3>
+      <p class="note" style="margin:0 0 8px">Tap a player to see the plan for his position. General guidance; adjust to the card's existing stats.</p>
+      <div class="pp" id="pp"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:20px}
+.kpi{background:var(--pitch);color:#fff;border-radius:14px;padding:14px}
+.kpi b{display:block;font:800 42px/1 "Barlow Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;color:var(--acc)}
+.kpi span{font-size:14px;color:#cfe7d6}
+.bars div{display:grid;grid-template-columns:9em minmax(0,1fr) 4.5em;gap:8px;align-items:center;margin-bottom:6px;font-size:14px}
+.bars i{display:block;height:14px;border-radius:4px;background:var(--pitch)}
+.bars i.bad{background:var(--red)}
+table{width:100%;border-collapse:collapse}
+td,th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:14px}
+.res{font-weight:800;font-family:"Barlow Condensed","sans-serif-condensed","Roboto Condensed","Arial Narrow",sans-serif;font-size:20px}
+.W{color:var(--win)}.D{color:var(--draw)}.L{color:var(--red)}
+.del{background:none;border:0;color:var(--mute);min-height:44px;min-width:44px}
+</style>
+<section data-v="tracker">
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card">
+      <h2>Log a match</h2>
+      <form id="mForm">
+        <div class="row">
+          <div><label for="mFor">Your goals</label><input id="mFor" type="number" min="0" max="30" required inputmode="numeric"></div>
+          <div><label for="mAg">Their goals</label><input id="mAg" type="number" min="0" max="30" required inputmode="numeric"></div>
+        </div>
+        <div class="row">
+          <div><label for="mOF">Their formation</label><select id="mOF"></select></div>
+          <div><label for="mOS">Their playstyle</label><select id="mOS"></select></div>
+        </div>
+        <div class="row">
+          <div><label for="mMode">Mode</label><select id="mMode"><option>eFootball League</option><option>Event</option><option>Friend match</option><option>vs AI</option><option>Tournament</option></select></div>
+          <div><label for="mPen">Went to penalties?</label><select id="mPen"><option value="">No</option><option value="W">Won on pens</option><option value="L">Lost on pens</option></select></div>
+        </div>
+        <label>How did you concede? (tap all that apply)</label>
+        <div class="chips" id="mHow"></div>
+        <label for="mNote">Notes</label>
+        <input id="mNote" maxlength="120" placeholder="e.g. Their winger too fast for my LB">
+        <div style="margin-top:12px"><button class="btn" type="submit">Save match</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Where you lose points</h2>
+      <h3>Win rate by opponent playstyle</h3>
+      <div class="bars" id="byStyle"></div>
+      <h3>How goals go in</h3>
+      <div class="bars" id="byHow"></div>
+      <p id="insight"></p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <h2>Match history</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>Result</th><th>Score</th><th>Opponent</th><th>Mode</th><th>Date</th><th></th></tr></thead><tbody id="mList"></tbody></table></div>
+    <p class="note" id="mEmpty"></p>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <h2>Backup &amp; restore</h2>
+    <p style="margin:0">Your squad, matches and skills are stored on this phone only. Uninstalling the app or clearing its data deletes them, so send yourself a backup now and then.</p>
+    <div class="row" style="margin-top:12px"><button class="btn" id="bkShare" type="button">Share backup</button><button class="btn ghost" id="bkShow" type="button">Restore from backup</button></div>
+    <div id="bkBox" style="display:none"><label for="bkText">Paste your backup text here</label><textarea id="bkText"></textarea><button class="btn" id="bkGo" type="button" style="margin-top:8px">Restore now</button></div>
+    <p class="note" id="bkMsg" aria-live="polite"></p>
+  </div>
+</section>
+
+<style>
+.sk{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.skc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.skc h3{font-size:24px}
+.skc .how{background:var(--bg);border-radius:8px;padding:8px 10px;font-size:14px}
+.skc label.done{display:flex;align-items:center;gap:8px;margin:auto 0 0;min-height:44px;color:var(--ink)}
+.skc input[type=checkbox]{width:22px;height:22px;min-height:0}
+.prog{height:12px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0 16px}
+.prog i{display:block;height:100%;background:var(--acc)}
+</style>
+<section data-v="skills">
+  <div class="card" style="margin-bottom:16px">
+    <h2>Train like a Division 1 player</h2>
+    <p style="margin:0">Most top mobile players use <b>Classic</b> controls with a moveable stick: it is easier to defend with than Touch &amp; Flick. Exact gestures can change between updates — always confirm in the in-game Command List and practise in Training mode.</p>
+    <div class="chips" id="skCat" style="margin-top:12px"></div>
+    <div class="prog"><i id="skBar"></i></div>
+    <p class="note" id="skTxt" style="margin-top:-10px"></p>
+  </div>
+  <div class="sk" id="skList"></div>
+</section>
+
+</main>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const FORMS={
+'4-3-3':[['GK',34,93],['LB',8,74],['CB',25,78],['CB',43,78],['RB',60,74],['CMF',18,55],['DMF',34,62],['CMF',50,55],['LWF',10,28],['CF',34,20],['RWF',58,28]],
+'4-2-3-1':[['GK',34,93],['LB',8,74],['CB',25,78],['CB',43,78],['RB',60,74],['DMF',24,60],['DMF',44,60],['LMF',10,38],['AMF',34,40],['RMF',58,38],['CF',34,18]],
+'4-4-2':[['GK',34,93],['LB',8,74],['CB',25,78],['CB',43,78],['RB',60,74],['LMF',8,48],['CMF',25,54],['CMF',43,54],['RMF',60,48],['CF',24,22],['CF',44,22]],
+'4-2-2-2':[['GK',34,93],['LB',8,74],['CB',25,78],['CB',43,78],['RB',60,74],['DMF',24,60],['DMF',44,60],['AMF',16,38],['AMF',52,38],['CF',24,20],['CF',44,20]],
+'4-1-2-3':[['GK',34,93],['LB',8,74],['CB',25,78],['CB',43,78],['RB',60,74],['DMF',34,64],['CMF',20,48],['CMF',48,48],['LWF',10,26],['CF',34,18],['RWF',58,26]],
+'4-3-1-2':[['GK',34,93],['LB',8,74],['CB',25,78],['CB',43,78],['RB',60,74],['CMF',16,56],['DMF',34,62],['CMF',52,56],['AMF',34,40],['CF',24,20],['CF',44,20]],
+'3-5-2':[['GK',34,93],['CB',16,78],['CB',34,80],['CB',52,78],['LMF',6,50],['DMF',24,60],['DMF',44,60],['RMF',62,50],['AMF',34,40],['CF',24,20],['CF',44,20]],
+'3-4-3':[['GK',34,93],['CB',16,78],['CB',34,80],['CB',52,78],['LMF',8,52],['CMF',25,56],['CMF',43,56],['RMF',60,52],['LWF',12,26],['CF',34,18],['RWF',56,26]],
+'5-3-2':[['GK',34,93],['LB',6,68],['CB',19,78],['CB',34,80],['CB',49,78],['RB',62,68],['CMF',18,52],['DMF',34,58],['CMF',50,52],['CF',24,22],['CF',44,22]]
+};
+const STYLES=['Possession Game','Quick Counter','Long Ball Counter','Long Ball','Out Wide','Overload'];
+const PS=['—','Goal Poacher','Fox in the Box','Target Man','Deep-Lying Forward','Dummy Runner','Creative Playmaker','Prolific Winger','Roaming Flank','Cross Specialist','Classic No. 10','Hole Player','Box-to-Box','Orchestrator','Anchor Man','Destroyer','Build Up','Extra Frontman','Offensive Fullback','Fullback Finisher','Defensive Fullback','Offensive Goalkeeper','Defensive Goalkeeper'];
+
+/* counter logic: [formation, playstyle, attack[], defend[], why] keyed by opponent style and my preference */
+const COUNTER={
+'Possession Game':{f:{attack:'4-2-3-1',balanced:'4-3-3',defend:'4-4-2'},s:{attack:'Quick Counter',balanced:'Overload',defend:'Long Ball Counter'},
+ a:['Win it and go forward within 2–3 passes — their players are spread out while they build.','Aim through balls into the channel between their CB and fullback.','Shoot early when your CF is one-on-one; don\'t wait for the perfect angle.'],
+ d:['Stay patient: hold Match-up (press) on the ball carrier, but don\'t dive in with tackles.','Move your midfielders to block passing lanes instead of chasing the ball.','Use the second-man press only in their half — never near your box.'],
+ why:'They want to keep the ball and tire you out. Punish the space they leave when they commit numbers forward.'},
+'Quick Counter':{f:{attack:'4-3-3',balanced:'4-2-2-2',defend:'5-3-2'},s:{attack:'Long Ball',balanced:'Long Ball Counter',defend:'Long Ball Counter'},
+ a:['Play over their press: lofted passes and long through balls to fast forwards.','Use first-time passes in your own third — holding the ball invites the press.','Their defensive line is high: one good through ball beats it.'],
+ d:['Don\'t give the ball away in midfield; their whole team sprints the moment they win it.','Keep two DMFs (Anchor Man / Destroyer) screening the CBs.','Drop your line a little — make their fast forwards run into a crowd.'],
+ why:'They press high and attack fast. Skip their press and use the space behind their high line.'},
+'Long Ball Counter':{f:{attack:'4-1-2-3',balanced:'4-3-3',defend:'4-2-3-1'},s:{attack:'Possession Game',balanced:'Out Wide',defend:'Possession Game'},
+ a:['They sit deep, so be patient: switch play side to side until a gap opens.','Overload a flank with winger + fullback, then cut back to the edge of the box.','Use a tall CF for crosses; low cut-backs often beat a deep block.'],
+ d:['Always keep one DMF and both CBs behind the ball — their long ball comes the moment you lose it.','Stop the long passer: press their deep midfielder when he receives.','Don\'t push both fullbacks forward at once.'],
+ why:'They absorb pressure and launch long balls into space. Keep the ball, but protect your back line.'},
+'Long Ball':{f:{attack:'4-3-3',balanced:'4-2-3-1',defend:'5-3-2'},s:{attack:'Possession Game',balanced:'Possession Game',defend:'Long Ball Counter'},
+ a:['Keep the ball on the ground — their team is built for the air, not for chasing.','Press their CBs: they want to hit long early, so force a hurried, poor ball.','Attack the space behind their target man: their midfield is often stretched.'],
+ d:['Use tall, strong CBs with good Aerial Strength to win the first header.','Keep your midfield compact to win the second ball after the header.','Switch your player to the one closest to where the ball will drop, not the one under it.'],
+ why:'They skip build-up and hit a target man. Win the first header and the second ball, then you own the game.'},
+'Out Wide':{f:{attack:'4-3-3',balanced:'4-4-2',defend:'5-3-2'},s:{attack:'Quick Counter',balanced:'Out Wide',defend:'Long Ball Counter'},
+ a:['Their fullbacks push up — attack the space behind them with your wingers.','Counter down the side where their fullback just went forward.','Fast through balls to your wide forwards are your main weapon.'],
+ d:['Show their winger inside, onto his weak foot and into your midfield.','Double-team the winger: your fullback contains, a midfielder comes across.','Mark the back post on crosses; strong CBs or a 5-at-the-back shape help.'],
+ why:'They stretch you on the flanks and cross. Close the wings and hit the gaps behind their fullbacks.'},
+'Overload':{f:{attack:'4-3-3',balanced:'4-1-2-3',defend:'4-4-2'},s:{attack:'Out Wide',balanced:'Out Wide',defend:'Long Ball Counter'},
+ a:['They crowd the ball side — switch play fast to the far side where it is empty.','Long diagonal passes to an isolated winger can create one-on-ones.','Avoid short passes in the crowded zone; one touch and move it away.'],
+ d:['Stay compact and don\'t let them pull your whole team to one side.','Keep your far-side winger high so you have an outlet when you win the ball.','Tackle carefully in tight spaces; fouls near the box are costly.'],
+ why:'They flood one side with players. Get the ball out of the crowd and attack the empty side.'}
+};
+const FNOTE={
+'4-3-3':'Their front three press your back line — give your CBs a short option through a DMF.',
+'4-2-3-1':'Their AMF lives between your lines; keep a DMF close to him.',
+'4-4-2':'Two strikers stay high — avoid leaving your CBs one-on-one.',
+'4-2-2-2':'Narrow shape: the wings are open, so attack wide.',
+'4-1-2-3':'One holding midfielder: overload either side of him.',
+'4-3-1-2':'Very narrow: your fullbacks and wingers will have space.',
+'3-5-2':'Three CBs: the channels beside the outside CBs are weak, and their wing-backs leave space behind.',
+'3-4-3':'Only three at the back — fast wingers against their outside CBs.',
+'5-3-2':'Deep, crowded box: cut-backs and long shots work better than crosses.'
+};
+const PREFS=[['attack','Attacking'],['balanced','Balanced'],['defend','Defensive']];
+const opts=(a,sel)=>a.map(x=>`<option${x===sel?' selected':''}>${esc(x)}</option>`).join('');
+
+function drawPitch(svg,form,players,onTap){
+  const lines=`<g fill="none" stroke="rgba(255,255,255,.55)" stroke-width=".4">
+  <rect x="2" y="2" width="64" height="96"/><line x1="2" y1="50" x2="66" y2="50"/><circle cx="34" cy="50" r="8"/>
+  <rect x="16" y="2" width="36" height="14"/><rect x="25" y="2" width="18" height="5"/><rect x="16" y="84" width="36" height="14"/><rect x="25" y="93" width="18" height="5"/></g>
+  <g fill="rgba(255,255,255,.04)">${[0,1,2,3,4,5,6,7].map(i=>`<rect x="2" y="${2+i*12}" width="64" height="6"/>`).join('')}</g>`;
+  const dots=FORMS[form].map(([pos,x,y],i)=>{
+    const p=players?.[i]||{};
+    const nm=p.name?esc(p.name.length>11?p.name.slice(0,10)+'…':p.name):pos;
+    const r=p.rating?`<text x="${x}" y="${y+.9}" text-anchor="middle" font-size="2.6" font-weight="700" fill="#102000">${esc(p.rating)}</text>`:`<text x="${x}" y="${y+.9}" text-anchor="middle" font-size="2.3" font-weight="700" fill="#102000">${pos}</text>`;
+    return `<g class="slot" data-i="${i}" tabindex="${onTap?0:-1}" role="${onTap?'button':'img'}" aria-label="${pos} ${p.name?esc(p.name):''}">
+      <circle cx="${x}" cy="${y}" r="4" fill="#d7ff3a" stroke="#fff" stroke-width=".5"/>${r}
+      <text x="${x}" y="${y+7.2}" text-anchor="middle" font-size="2.6" fill="#fff" font-family="Roboto,sans-serif">${p.name?nm:''}</text>
+      ${p.name?`<text x="${x}" y="${y-5}" text-anchor="middle" font-size="2" fill="#cfe7d6">${pos}</text>`:''}</g>`;
+  }).join('');
+  svg.innerHTML=lines+dots;
+  if(onTap){svg.onclick=e=>{const g=e.target.closest('.slot');if(g)onTap(+g.dataset.i)};
+    svg.onkeydown=e=>{const g=e.target.closest('.slot');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();onTap(+g.dataset.i)}}}
+}
+
+/* ---------- COACH ---------- */
+let pref='balanced';
+$('#oForm').innerHTML=opts(Object.keys(FORMS),'4-2-3-1');
+$('#oStyle').innerHTML=opts(STYLES,'Quick Counter');
+$('#myPref').innerHTML=PREFS.map(([k,l])=>`<button class="chip" data-k="${k}" aria-pressed="${k===pref}">${l}</button>`).join('');
+$('#myPref').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;pref=b.dataset.k;
+  for(const c of $('#myPref').children)c.setAttribute('aria-pressed',c===b);renderCoach()};
+function renderCoach(){
+  const os=$('#oStyle').value,of=$('#oForm').value,c=COUNTER[os];
+  const f=c.f[pref],s=c.s[pref];
+  drawPitch($('#cPitch'),f);
+  $('#cCap').textContent=`Recommended: ${f} with ${s}`;
+  $('#plan').innerHTML=`<h3>Play <span class="tag">${f}</span> + <span class="tag">${s}</span></h3>
+   <p style="margin:0">${esc(c.why)}</p>
+   <h3>Against their ${esc(of)}</h3><p style="margin:0">${esc(FNOTE[of])}</p>
+   <h3>When you attack</h3><ul>${c.a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+   <h3>When you defend</h3><ul>${c.d.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+   <p class="note">Tip: if your manager is strong in a different playstyle, his proficiency boost can outweigh the counter — check it in Game Plan.</p>`;
+}
+$('#oForm').onchange=renderCoach;$('#oStyle').onchange=renderCoach;
+renderCoach();
+
+/* ---------- STORAGE (db with local fallback) ---------- */
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let squad=LS.get('efc-squad',{form:'4-3-3',style:'Possession Game',players:[]});
+let matches=LS.get('efc-matches',[]);
+
+/* ---------- SQUAD ---------- */
+let editI=-1;
+$('#sForm').innerHTML=opts(Object.keys(FORMS),squad.form);
+$('#sStyle').innerHTML=opts(STYLES,squad.style);
+$('#pPs').innerHTML=opts(PS);
+const PP={
+ CF:['Shooting','Finishing, kicking power — the main thing a striker needs.'],
+ WF:['Dribbling + Dexterity','Ball control, tight possession and acceleration to beat fullbacks.'],
+ MF:['Passing + Dribbling','Low and lofted passing, ball control for creating chances.'],
+ CMF:['Passing + Defending','Balance range of passing with ball winning and stamina.'],
+ DMF:['Defending + Aerial Strength','Defensive awareness, ball winning, heading and physical contact.'],
+ FB:['Lower Body Strength + Defending','Speed and stamina to cover the flank, plus tackling.'],
+ CB:['Defending + Aerial Strength','Awareness, ball winning, jump and heading. Add Lower Body for pace.'],
+ GK:['GK 1 / GK 2 / GK 3','Awareness, catching/parrying and reflexes — spread across all three.']
+};
+const ppKey=p=>({CF:'CF',LWF:'WF',RWF:'WF',LMF:'WF',RMF:'WF',AMF:'MF',CMF:'CMF',DMF:'DMF',LB:'FB',RB:'FB',CB:'CB',GK:'GK'}[p]);
+function renderPP(pos){
+  const keys=pos?[ppKey(pos)]:['CF','WF','MF','DMF','FB','CB','GK'];
+  $('#pp').innerHTML=keys.map(k=>`<div><b>${k==='WF'?'Wingers':k==='MF'?'AMF':k==='FB'?'Fullbacks':k}: ${PP[k][0]}</b><br><span class="note">${PP[k][1]}</span></div>`).join('');
+}
+function renderSquad(){
+  drawPitch($('#sPitch'),squad.form,squad.players,openEdit);
+  const r=squad.players.slice(0,11).map(p=>+p?.rating).filter(Boolean);
+  $('#sAvg').textContent=r.length?(r.reduce((a,b)=>a+b,0)/r.length).toFixed(1):'–';
+}
+function openEdit(i){
+  editI=i;const pos=FORMS[squad.form][i][0],p=squad.players[i]||{};
+  $('#sEdit').classList.add('on');$('#sEditT').textContent=`Edit ${pos}`;
+  $('#pName').value=p.name||'';$('#pRat').value=p.rating||'';$('#pPs').value=p.ps||'—';
+  renderPP(pos);$('#pName').focus();
+}
+$('#pClose').onclick=()=>{$('#sEdit').classList.remove('on');renderPP()};
+$('#pSave').onclick=()=>{
+  squad.players[editI]={name:$('#pName').value.trim(),rating:$('#pRat').value?Math.max(40,Math.min(110,+$('#pRat').value)):'',ps:$('#pPs').value};
+  saveSquad();renderSquad();$('#sEdit').classList.remove('on');renderPP();
+};
+$('#sForm').onchange=()=>{squad.form=$('#sForm').value;saveSquad();renderSquad()};
+$('#sStyle').onchange=()=>{squad.style=$('#sStyle').value;saveSquad()};
+function saveSquad(){LS.set('efc-squad',squad)}
+renderSquad();renderPP();
+
+/* ---------- TRACKER ---------- */
+const HOW=['Counter-attack','Cross / header','Through ball','Long shot','Set piece','Penalty','My mistake / bad pass','Dribbled past'];
+let how=new Set();
+$('#mOF').innerHTML=opts(Object.keys(FORMS),'4-3-3');
+$('#mOS').innerHTML=opts(STYLES,'Quick Counter');
+$('#mHow').innerHTML=HOW.map(h=>`<button type="button" class="chip" aria-pressed="false">${h}</button>`).join('');
+$('#mHow').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);on?how.add(b.textContent):how.delete(b.textContent)};
+const resOf=m=>m.gf>m.ga?'W':m.gf<m.ga?'L':m.pen||'D';
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+$('#mForm').onsubmit=e=>{
+  e.preventDefault();
+  const m={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind:'match',gf:+$('#mFor').value,ga:+$('#mAg').value,of:$('#mOF').value,os:$('#mOS').value,mode:$('#mMode').value,pen:$('#mPen').value,how:[...how],note:$('#mNote').value.trim(),date:today(),ts:Date.now()};
+  matches.unshift(m);LS.set('efc-matches',matches);
+  e.target.reset();how.clear();for(const c of $('#mHow').children)c.setAttribute('aria-pressed','false');
+  renderTracker();
+};
+$('#mList').onclick=e=>{const b=e.target.closest('.del');if(!b)return;const id=b.dataset.id;
+  matches=matches.filter(m=>m.id!==id);LS.set('efc-matches',matches);renderTracker()};
+function renderTracker(){
+  const n=matches.length,w=matches.filter(m=>resOf(m)==='W').length,d=matches.filter(m=>resOf(m)==='D').length,l=n-w-d;
+  const gf=matches.reduce((a,m)=>a+m.gf,0),ga=matches.reduce((a,m)=>a+m.ga,0);
+  const last5=matches.slice(0,5).map(resOf).join(' ')||'–';
+  $('#kpis').innerHTML=[[n?Math.round(w/n*100)+'%':'–','Win rate'],[`${w}-${d}-${l}`,'Won · drawn · lost'],[n?(gf/n).toFixed(1):'–','Goals scored per game'],[n?(ga/n).toFixed(1):'–','Goals conceded per game'],[last5,'Last 5 (newest first)']]
+    .map(([b,s])=>`<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  const byS=STYLES.map(s=>{const ms=matches.filter(m=>m.os===s);return[s,ms.length,ms.filter(m=>resOf(m)==='W').length]}).filter(x=>x[1]);
+  $('#byStyle').innerHTML=byS.length?byS.map(([s,c,ww])=>{const p=Math.round(ww/c*100);return`<div><span>${s}</span><i class="${p<40?'bad':''}" style="width:${Math.max(p,3)}%"></i><span>${p}% (${c})</span></div>`}).join(''):'<p class="note">Log matches to see this.</p>';
+  const hc=HOW.map(h=>[h,matches.filter(m=>m.how?.includes(h)).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
+  const mx=hc[0]?.[1]||1;
+  $('#byHow').innerHTML=hc.length?hc.map(([h,c])=>`<div><span>${h}</span><i class="bad" style="width:${c/mx*100}%"></i><span>${c}×</span></div>`).join(''):'<p class="note">Tag how you concede to spot your weak point.</p>';
+  let tip='';
+  if(n>=3){const worst=[...byS].filter(x=>x[1]>=2).sort((a,b)=>a[2]/a[1]-b[2]/b[1])[0];
+    if(worst)tip+=`Your toughest opponents play <b>${worst[0]}</b>. Open the Tactics coach and set it as their playstyle. `;
+    if(hc[0])tip+=`Most goals come from <b>${hc[0][0].toLowerCase()}</b> — work on that first.`}
+  $('#insight').innerHTML=tip;
+  $('#mList').innerHTML=matches.map(m=>{const r=resOf(m);return`<tr><td class="res ${r[0]}">${r}${m.pen?' (p)':''}</td><td>${m.gf} – ${m.ga}</td><td>${esc(m.of)} · ${esc(m.os)}${m.note?`<br><span class="note">${esc(m.note)}</span>`:''}</td><td>${esc(m.mode)}</td><td>${esc(m.date)}</td><td><button class="del" data-id="${esc(m.id)}" aria-label="Delete match">✕</button></td></tr>`}).join('');
+  $('#mEmpty').textContent=n?'':'No matches yet — log your next game above.';
+}
+renderTracker();
+
+/* ---------- SKILLS ---------- */
+const SK=[
+ {c:'Dribbling',n:'Double Touch',h:'Classic: tap Dash, then flick the stick sideways. Touch & Flick: tap the right side, then flick on the left side.',t:'Use it when a defender is standing square in front of you.'},
+ {c:'Dribbling',n:'Scissors Feint',h:'Classic: tap Dash, then quickly flick the stick in your running direction. Needs the player skill.',t:'Freezes the defender for a split second — then accelerate.'},
+ {c:'Dribbling',n:'Flip Flap',h:'Classic: tap Dash, then flick diagonally (about 45°).',t:'Best on the wing to cut inside past a fullback.'},
+ {c:'Dribbling',n:'Sharp Touch',h:'Look it up in the in-game Command List — it gives a quick, bigger touch to change rhythm.',t:'Changing pace beats more defenders than tricks do.'},
+ {c:'Dribbling',n:'Direction changes',h:'Release Dash, turn the stick 90°, then press Dash again.',t:'Spamming Dash into defenders rarely works — change angle instead.'},
+ {c:'Attack',n:'One-two pass',h:'Pass, then immediately press Through for the return ball (check the Command List for your control type).',t:'The fastest way through a packed midfield.'},
+ {c:'Attack',n:'Low cut-back',h:'Get to the byline, then pass back towards the penalty spot.',t:'Beats deep 5-at-the-back blocks better than high crosses.'},
+ {c:'Attack',n:'Finesse / placed shot',h:'Use the controlled shot command shown in your Command List; aim for the far post.',t:'Use when the keeper is set; power shots when he is off his line.'},
+ {c:'Attack',n:'Lofted through ball',h:'Use the lofted through command over a high defensive line.',t:'Deadly against Quick Counter teams that push up.'},
+ {c:'Defending',n:'Match-up (contain)',h:'Hold the Match-up/press button to stay goal-side of the attacker without lunging.',t:'Let the attacker make the mistake — don\'t tackle unless the ball is loose.'},
+ {c:'Defending',n:'Second-man press',h:'Call a teammate to press the ball carrier (see your Command List).',t:'Use in their half; near your box it leaves runners free.'},
+ {c:'Defending',n:'Manual switching',h:'Switch to the player nearest the passing lane, not the ball.',t:'Most pro players block lanes with the midfielder and let the AI contain.'},
+ {c:'Defending',n:'Shoulder charge / body contact',h:'Move into the attacker while running side by side.',t:'Works best with strong defenders (high Physical Contact).'},
+ {c:'Drills',n:'Training mode: 10 skill moves each foot',h:'Training → Free practice. Repeat each move 10 times both directions.',t:'Muscle memory first, then use them in matches.'},
+ {c:'Drills',n:'5 matches: defend with Match-up only',h:'Play vs AI and avoid sliding/standing tackles completely.',t:'Teaches patience — fewer fouls and fewer gaps.'},
+ {c:'Drills',n:'Play 3 matches with a new playstyle',h:'Change Team Playstyle in Game Plan → Tactics and log results in the tracker.',t:'You learn which playstyle really fits your squad.'}
+];
+let skCat='All',done=new Set(LS.get('efc-skills',[]));
+const cats=['All',...new Set(SK.map(s=>s.c))];
+$('#skCat').innerHTML=cats.map(c=>`<button class="chip" aria-pressed="${c===skCat}">${c}</button>`).join('');
+$('#skCat').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;skCat=b.textContent;for(const c of $('#skCat').children)c.setAttribute('aria-pressed',c===b);renderSkills()};
+$('#skList').onchange=e=>{const i=e.target.dataset.i;if(i==null)return;e.target.checked?done.add(SK[i].n):done.delete(SK[i].n);LS.set('efc-skills',[...done]);saveSkills();renderSkillBar()};
+function renderSkills(){
+  $('#skList').innerHTML=SK.map((s,i)=>[s,i]).filter(([s])=>skCat==='All'||s.c===skCat).map(([s,i])=>`<div class="skc"><span class="note">${s.c}</span><h3>${s.n}</h3><div class="how">${esc(s.h)}</div><p style="margin:0">${esc(s.t)}</p><label class="done"><input type="checkbox" data-i="${i}"${done.has(s.n)?' checked':''}> Mastered</label></div>`).join('');
+  renderSkillBar();
+}
+function renderSkillBar(){const p=Math.round(done.size/SK.length*100);$('#skBar').style.width=p+'%';$('#skTxt').textContent=`${done.size} of ${SK.length} mastered`}
+function saveSkills(){}
+renderSkills();
+
+/* ---------- BACKUP ---------- */
+const toast=m=>{$('#bkMsg').textContent=m;try{window.Android&&Android.toast(m)}catch{}};
+$('#bkShare').onclick=()=>{
+  const txt='EFC1:'+JSON.stringify({squad,matches,skills:[...done]});
+  try{if(window.Android){Android.share('eFootball Coach backup',txt);return}}catch{}
+  $('#bkBox').style.display='block';$('#bkText').value=txt;$('#bkText').select();toast('Copy this text and keep it safe.');
+};
+$('#bkShow').onclick=()=>{$('#bkBox').style.display='block';$('#bkText').value='';$('#bkText').focus()};
+$('#bkGo').onclick=()=>{
+  try{const t=$('#bkText').value.trim();if(!t.startsWith('EFC1:'))throw 0;
+    const d=JSON.parse(t.slice(5));
+    if(d.squad&&FORMS[d.squad.form])squad={form:d.squad.form,style:d.squad.style,players:d.squad.players||[]};
+    if(Array.isArray(d.matches)){const all=new Map([...matches,...d.matches].map(m=>[m.id,m]));matches=[...all.values()].sort((a,b)=>b.ts-a.ts)}
+    if(Array.isArray(d.skills))done=new Set([...done,...d.skills]);
+    LS.set('efc-squad',squad);LS.set('efc-matches',matches);LS.set('efc-skills',[...done]);
+    $('#sForm').value=squad.form;$('#sStyle').value=squad.style;
+    renderSquad();renderTracker();renderSkills();$('#bkBox').style.display='none';toast('Backup restored.');
+  }catch{toast('That text is not a valid eFootball Coach backup.')}
+};
+
+/* ---------- ROUTING ---------- */
+const VIEWS=['coach','squad','tracker','skills'];
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'coach';
+  for(const s of document.querySelectorAll('section[data-v]'))s.classList.toggle('on',s.dataset.v===v);
+  for(const a of $('#nav').children){if(a.getAttribute('href')==='#'+v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}}
+addEventListener('hashchange',route);route();
+
+
+}
+</script>
+</body>
+</html>
